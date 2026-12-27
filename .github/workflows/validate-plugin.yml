@@ -1,0 +1,41 @@
+name: Validate Claude Plugin
+
+on:
+  pull_request:
+    paths:
+      - "salesforce/**"
+      - "version.json"
+  push:
+    branches: [main]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate JSON syntax
+        run: |
+          jq empty salesforce/.claude-plugin/plugin.json
+          jq empty salesforce/.mcp.json
+          jq empty salesforce/version.json
+
+      - name: Check version parity (plugin.json, .mcp.json, version.json)
+        run: |
+          PLUGIN_VER=$(jq -r '.version' salesforce/.claude-plugin/plugin.json)
+          MCP_HEADER=$(jq -r '.mcpServers.salesforce.headers["X-AIForce-Plugin"]' salesforce/.mcp.json)
+          MCP_VER="${MCP_HEADER#salesforce@}"
+          ROOT_VER=$(jq -r '.version' salesforce/version.json)
+          echo "plugin.json: $PLUGIN_VER | .mcp.json: $MCP_VER | version.json: $ROOT_VER"
+          if [ "$PLUGIN_VER" != "$MCP_VER" ] || [ "$PLUGIN_VER" != "$ROOT_VER" ]; then
+            echo "::error::Version mismatch across plugin.json ($PLUGIN_VER), .mcp.json ($MCP_VER), and version.json ($ROOT_VER)"
+            exit 1
+          fi
+
+      - name: Verify icon asset exists
+        run: |
+          ICON=$(jq -r '.icon' salesforce/.claude-plugin/plugin.json | sed 's|^\./||')
+          if [ ! -f "salesforce/$ICON" ]; then
+            echo "::error::Icon file salesforce/$ICON not found"
+            exit 1
+          fi
